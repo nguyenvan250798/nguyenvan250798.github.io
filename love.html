@@ -17,7 +17,7 @@
     justify-content:center;
     min-height:100vh;
     margin:0;
-    background:#f0f2f5;
+    background:#c24a68;
   }
 
   .scratch-card {
@@ -105,8 +105,10 @@
 <div class="scratch-card" id="card">
   <div class="under" id="under">
     <div>
-      <div class="title">Chúc mừng bạn!</div>
-      <div class="desc">Bạn vừa mở được mã giảm giá 50%. Sử dụng mã: <strong>HAPPY50</strong></div>
+      <div class="title">Xin chào bé con của anh ạ</div>
+      <div class="desc">Anh iu bé con của anh lắm, thấy em iu vất vả hằng ngày anh thương lắm ạ.
+        Mong sớm được gặp bé iu của anh lắm ạ 
+      </div>
     </div>
   </div>
 
@@ -153,7 +155,7 @@
 
   // Thay đường dẫn ảnh ở đây (tốt nhất cùng origin để tránh CORS). Nếu lấy từ domain khác,
   // cần server cho phép CORS hoặc dùng data URI.
-  const overlayImageSrc = 'Em.jpg';
+  const overlayImageSrc = 'Emiu.jpg';
   // Bạn có thể thay bằng một ảnh local: './overlay.png'
 
   const brushRadius = 22; // bán kính cào (px)
@@ -213,6 +215,7 @@
 
     // Đoạn này dùng để đảm bảo composite op hoạt động khi xóa
     ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'pink';
   }
 
   // Lấy chuột/cảm ứng vị trí tương đối tới canvas (CSS coords)
