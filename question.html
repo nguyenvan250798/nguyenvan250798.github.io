@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Trang lựa chọn</title>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      font-family: sans-serif;
+      transition: background 0.5s ease;
+      overflow: hidden; /* để trái tim không bị thanh scroll */
+    }
+    .icon-img {
+      width: 100%;
+      max-width: 300px;
+      height: auto;
+      margin-bottom: 30px;
+    }
+    .options {
+      display: flex;
+      gap: 50px;
+      font-size: 18px;
+    }
+    label {
+      cursor: pointer;
+    }
+    input[type="checkbox"] {
+      transform: scale(1.5);
+      margin-right: 8px;
+      cursor: pointer;
+    }
+    .love-text {
+      font-size: 24px;    
+      margin-bottom: 30px;
+      color: #ff3366;
+      font-weight: bold;
+      text-align: center;
+      font-family: 'Arial', sans-serif;
+      text-shadow: 1px 1px 2px #fff;
+    }
+
+    /* Trái tim bay */
+    .heart {
+      position: absolute;
+      font-size: 24px;
+      color: red;
+      animation: floatUp 4s linear forwards;
+      pointer-events: none;
+    }
+    @keyframes floatUp {
+      0% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-300px) scale(1.5);
+      }
+    }
+  </style>
+</head>
+<body>
+  <img
+    id="iconImg"
+    class="icon-img"
+    alt="gif"
+    src="https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3bmh4dTd6Y2Y1Zm9xaGRrMW9wNjg5djkyZmNhbW1zcHNnaHB5NmoxZyZlcD12MV9naWZzX3JlbGF0ZWQmY3Q9Zw/8utejxgPOM3GTi8zAU/giphy.gif"
+  />
+
+  <p class="love-text" id="loveText">Em có iu anh khum ?</p>
+
+  <div class="options" id="contentCheck">
+    <label>
+      <input type="checkbox" id="noOption"> Không
+    </label>
+    <label>
+      <input type="checkbox" id="yesOption"> Có
+    </label>
+  </div>
+
+  <script>
+    const body = document.body;
+    const iconImg = document.getElementById('iconImg');
+    const noOption = document.getElementById('noOption');
+    const yesOption = document.getElementById('yesOption');
+    const loveText = document.getElementById('loveText');
+    const contentCheck = document.getElementById('contentCheck');
+
+    noOption.addEventListener('change', () => {
+      if (noOption.checked) {
+        iconImg.src = "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3Y2R2am5mZzJiOTVwY3A4b3Rta281aDVkaTV3aHdva2RsZzJybGVrYiZlcD12MV9naWZzX3JlbGF0ZWQmY3Q9Zw/YzXYDd986lKV68tr1s/giphy.gif";
+        yesOption.checked = false;
+        loveText.textContent = "Cho em iu chọn lại nè ...";
+        body.style.background = "white";
+      } else {
+        iconImg.src = "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3bmh4dTd6Y2Y1Zm9xaGRrMW9wNjg5djkyZmNhbW1zcHNnaHB5NmoxZyZlcD12MV9naWZzX3JlbGF0ZWQmY3Q9Zw/8utejxgPOM3GTi8zAU/giphy.gif";
+        loveText.textContent = "Trả lời thật lòng nè ❤️";
+      }
+    });
+
+    yesOption.addEventListener('change', () => {
+      if (yesOption.checked) {
+        noOption.checked = false; 
+        iconImg.src = "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOXhqcW9sNmg1Z251dmZ3bG5xMHVva21hODU2NjNmdDZlZ3h4N3kyNCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/Vi0Ws3t4JSLOgdkaBq/giphy.gif";
+        loveText.textContent = "Anh cũng yêu em nhiều nhắm ạ ❤️ ❤️ ❤️";
+        contentCheck.style.display = "none";
+        body.style.background = "pink";
+
+        // Tạo trái tim bay liên tục
+        setInterval(() => {
+          createHeart();
+        }, 500);
+      }
+
+      setTimeout(() => {
+      window.location.href = "love.html";  // đổi thành URL bạn muốn
+    }, 2000);
+    });
+
+    function createHeart() {
+      const heart = document.createElement("div");
+      heart.classList.add("heart");
+      heart.textContent = "❤️";
+
+      // vị trí ngẫu nhiên theo chiều ngang
+      heart.style.left = Math.random() * window.innerWidth + "px";
+      heart.style.bottom = "0px";
+
+      body.appendChild(heart);
+
+      // Xoá sau 4 giây
+      setTimeout(() => {
+        heart.remove();
+      }, 4000);
+    }
+  </script>
+</body>
+</html>

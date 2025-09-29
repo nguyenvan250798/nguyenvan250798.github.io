@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Scratch-off demo</title>
+<style>
+  :root{
+    --card-width: 360px;
+    --card-height: 220px;
+  }
+
+  body{
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    margin:0;
+    background:#f0f2f5;
+  }
+
+  .scratch-card {
+    position:relative;
+    width:var(--card-width);
+    height:var(--card-height);
+    border-radius:12px;
+    overflow:hidden;
+    box-shadow:0 8px 20px rgba(0,0,0,0.12);
+    background:linear-gradient(180deg,#fff,#f8fafc);
+  }
+
+  /* Nội dung phía dưới (sẽ lộ ra khi cào) */
+  .under {
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:16px;
+    text-align:center;
+    z-index:0;
+    /* Ví dụ style: */
+    background:linear-gradient(135deg,#06b6d4,#3b82f6);
+    color:white;
+    font-size:18px;
+    line-height:1.2;
+  }
+
+  .under .title{
+    font-size:20px;
+    font-weight:700;
+    margin-bottom:6px;
+  }
+  .under .desc{
+    font-size:14px;
+    opacity:0.95;
+  }
+
+  /* Canvas phủ ảnh (là lớp "vật liệu" bị cào) */
+  canvas.scratch {
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+    border-radius:12px;
+    z-index:1;
+    touch-action: none; /* để pointer events hoạt động mượt trên mobile */
+  }
+
+  /* overlay controls */
+  .controls {
+    position:absolute;
+    left:8px;
+    bottom:8px;
+    z-index:2;
+    display:flex;
+    gap:8px;
+  }
+  .controls button {
+    padding:6px 10px;
+    border-radius:8px;
+    border:none;
+    background:rgba(255,255,255,0.95);
+    box-shadow:0 2px 6px rgba(0,0,0,0.08);
+    cursor:pointer;
+    font-size:13px;
+  }
+  .progress {
+    position:absolute;
+    right:8px;
+    bottom:12px;
+    z-index:2;
+    background:rgba(0,0,0,0.35);
+    color:white;
+    padding:6px 8px;
+    border-radius:999px;
+    font-size:13px;
+  }
+</style>
+</head>
+<body>
+
+<div class="scratch-card" id="card">
+  <div class="under" id="under">
+    <div>
+      <div class="title">Chúc mừng bạn!</div>
+      <div class="desc">Bạn vừa mở được mã giảm giá 50%. Sử dụng mã: <strong>HAPPY50</strong></div>
+    </div>
+  </div>
+
+  <!-- canvas chứa ảnh/texture phía trên -->
+  <canvas class="scratch" id="scratchCanvas" width="360" height="220" aria-label="scratch layer"></canvas>
+
+  <!-- <div class="controls">
+    <button id="resetBtn">Reset</button>
+    <button id="revealBtn">Hiện toàn bộ</button>
+  </div>
+
+  <div class="progress" id="progress">0%</div> -->
+</div>
+
+<script>
+/*
+  Scratch-off script
+  - Vẽ image lên canvas (lớp phủ).
+  - Khi pointer down + move: xóa vùng dưới con trỏ bằng composite operation 'destination-out'
+  - Tính % đã lộ bằng cách đếm pixel alpha <= threshold
+*/
+
+(function(){
+  const canvas = document.getElementById('scratchCanvas');
+  const ctx = canvas.getContext('2d');
+  const progressEl = document.getElementById('progress');
+  const resetBtn = document.getElementById('resetBtn');
+  const revealBtn = document.getElementById('revealBtn');
+
+  // Kích thước canvas (đồng bộ CSS). Nếu cần responsive, cập nhật lại size khi resize.
+  function fitCanvasToElement() {
+    const rect = canvas.getBoundingClientRect();
+    // set width/height thuộc pixel ratio để nét hơn trên màn retina
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(rect.width * ratio);
+    canvas.height = Math.round(rect.height * ratio);
+    canvas.style.width = rect.width + 'px';
+    canvas.style.height = rect.height + 'px';
+    ctx.setTransform(ratio,0,0,ratio,0,0); // scale drawing operations
+  }
+
+  fitCanvasToElement();
+  window.addEventListener('resize', fitCanvasToElement);
+
+  // Thay đường dẫn ảnh ở đây (tốt nhất cùng origin để tránh CORS). Nếu lấy từ domain khác,
+  // cần server cho phép CORS hoặc dùng data URI.
+  const overlayImageSrc = 'Em.jpg';
+  // Bạn có thể thay bằng một ảnh local: './overlay.png'
+
+  const brushRadius = 22; // bán kính cào (px)
+  let isDrawing = false;
+  let lastPos = {x:0,y:0};
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous'; // nếu dùng ảnh bên ngoài và server có CORS
+  img.onload = function(){
+    drawOverlayImage();
+    // nếu muốn có một lớp texture thêm, có thể vẽ pattern lên nữa
+    updateProgress(); // tính ban đầu
+  };
+  img.onerror = function(){
+    // Nếu ảnh load fail, fill một màu
+    ctx.fillStyle = '#b0b0b0';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    updateProgress();
+  };
+  img.src = overlayImageSrc;
+
+  function drawOverlayImage() {
+    // Vẽ ảnh fit cover vào canvas
+    const cw = canvas.width;
+    const ch = canvas.height;
+    // Vì ctx đã setTransform cho devicePixelRatio, dùng CSS px sizes:
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+
+    // Tính scale cover
+    const imgRatio = img.width / img.height;
+    const boxRatio = w / h;
+    let drawW, drawH, offsetX, offsetY;
+    if (imgRatio > boxRatio) {
+      // ảnh rộng hơn -> crop ngang
+      drawH = h;
+      drawW = imgRatio * drawH;
+    } else {
+      drawW = w;
+      drawH = drawW / imgRatio;
+    }
+    offsetX = (w - drawW) / 2;
+    offsetY = (h - drawH) / 2;
+
+    // clear và vẽ
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.save();
+    // drawImage sử dụng CSS pixel coords vì setTransform đã rồi
+    ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+
+    // Tuỳ chọn: thêm một lớp màu mờ để làm "lớp phủ"
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    ctx.fillRect(0,0,w,h);
+
+    ctx.restore();
+
+    // Đoạn này dùng để đảm bảo composite op hoạt động khi xóa
+    ctx.globalCompositeOperation = 'destination-out';
+  }
+
+  // Lấy chuột/cảm ứng vị trí tương đối tới canvas (CSS coords)
+  function getPosFromEvent(ev) {
+    const rect = canvas.getBoundingClientRect();
+    let clientX, clientY;
+    if (ev.touches && ev.touches.length) {
+      clientX = ev.touches[0].clientX;
+      clientY = ev.touches[0].clientY;
+    } else {
+      clientX = ev.clientX;
+      clientY = ev.clientY;
+    }
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  }
+
+  function pointerDown(ev) {
+    ev.preventDefault();
+    isDrawing = true;
+    lastPos = getPosFromEvent(ev);
+    eraseCircle(lastPos.x, lastPos.y);
+  }
+  function pointerMove(ev) {
+    if (!isDrawing) return;
+    ev.preventDefault();
+    const pos = getPosFromEvent(ev);
+    eraseLine(lastPos.x, lastPos.y, pos.x, pos.y);
+    lastPos = pos;
+  }
+  function pointerUp(ev) {
+    if (!isDrawing) return;
+    ev.preventDefault();
+    isDrawing = false;
+    updateProgress();
+  }
+
+  // Xóa bằng vẽ line nhiều circle để mượt
+  function eraseLine(x1,y1,x2,y2){
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx,dy);
+    const steps = Math.max(1, Math.floor(dist / (brushRadius / 2)));
+    for(let i=0;i<=steps;i++){
+      const t = i/steps;
+      const x = x1 + dx * t;
+      const y = y1 + dy * t;
+      eraseCircle(x,y);
+    }
+  }
+
+  function eraseCircle(x,y){
+    ctx.beginPath();
+    ctx.arc(x, y, brushRadius, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  // Tính phần trăm đã lộ ra: đếm pixel alpha <= threshold
+  function updateProgress(){
+    // Lấy dữ liệu ảnh (sử dụng CSS px area; ctx transform set trước)
+    try {
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.round(rect.width);
+      const h = Math.round(rect.height);
+      // để tiết kiệm, có thể xuống mẫu (sample every N pixels)
+      const sampleStep = 4; // tăng lên để nhanh hơn, giảm để chính xác hơn
+
+      // getImageData expects drawing buffer size -> convert to device pixels
+      const ratio = window.devicePixelRatio || 1;
+      const imageData = ctx.getImageData(0,0, Math.round(w*ratio), Math.round(h*ratio));
+      const data = imageData.data;
+      let clearPixels = 0;
+      let total = 0;
+      // đo theo sampleStep (ở device pixels)
+      for (let y = 0; y < imageData.height; y += sampleStep) {
+        for (let x = 0; x < imageData.width; x += sampleStep) {
+          total++;
+          const idx = (y * imageData.width + x) * 4;
+          const alpha = data[idx + 3];
+          if (alpha < 128) clearPixels++;
+        }
+      }
+      const percent = Math.round((clearPixels / total) * 100);
+      progressEl.textContent = percent + '%';
+      // Nếu muốn tự động hiện toàn bộ khi vượt 70%:
+      // if (percent >= 70) revealAll();
+    } catch (e) {
+      // nếu bị CORS hoặc lỗi getImageData
+      progressEl.textContent = '—';
+    }
+  }
+
+  // Show toàn bộ (xóa hoàn toàn overlay)
+  function revealAll(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // vẫn đặt composite op để không gây lỗi sau này
+    ctx.globalCompositeOperation = 'destination-out';
+    updateProgress();
+  }
+
+  function resetCanvas(){
+    drawOverlayImage();
+    ctx.globalCompositeOperation = 'destination-out';
+    updateProgress();
+  }
+
+  // Events: dùng pointer events để hỗ trợ touch + mouse + pen
+  canvas.addEventListener('pointerdown', pointerDown);
+  window.addEventListener('pointermove', pointerMove);
+  window.addEventListener('pointerup', pointerUp);
+  canvas.addEventListener('pointercancel', pointerUp);
+  canvas.addEventListener('touchstart', (e)=>e.preventDefault(), {passive:false});
+
+  // Buttons
+  resetBtn.addEventListener('click', ()=> {
+    resetCanvas();
+  });
+  revealBtn.addEventListener('click', ()=> {
+    revealAll();
+  });
+
+  // Nếu bạn muốn tự động update progress trong khi vẽ để cập nhật real-time:
+  // ta có thể gọi updateProgress mỗi 300ms khi đang vẽ:
+  let progressTimer = null;
+  canvas.addEventListener('pointerdown', ()=> {
+    if (progressTimer) clearInterval(progressTimer);
+    progressTimer = setInterval(updateProgress, 300);
+  });
+  window.addEventListener('pointerup', ()=> {
+    if (progressTimer) clearInterval(progressTimer);
+    progressTimer = null;
+    updateProgress();
+  });
+
+})();
+</script>
+
+</body>
+</html>
